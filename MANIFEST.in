@@ -1,0 +1,5 @@
+include README.md
+recursive-include tests *.py
+include scripts/verify-wheel.py
+include GETTING_STARTED.md
+include docs

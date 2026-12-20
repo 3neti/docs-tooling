@@ -1,0 +1,61 @@
+#!/bin/sh
+# Run from the repository you want to document; no activation is needed.
+set -eu
+
+tooling_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+venv=${DOCS_VENV:-"$tooling_root/.venv"}
+command=${1:-serve}
+if [ "$#" -gt 0 ]; then
+    shift
+fi
+
+case "$command" in
+    help|-h|--help)
+        cat <<'HELP'
+Usage: ./docs [setup|serve|build|test] [arguments...]
+
+  setup   Create the tooling environment and install this checkout
+  serve   Serve the current repository at http://127.0.0.1:8000 (default)
+  build   Build the current repository into site/ with strict validation
+  test    Run the utility's Python tests
+
+Serve/build arguments are forwarded to 3neti-docs, for example:
+  ./docs serve --dev-addr 127.0.0.1:8001
+  ./docs build --repo-root ../another-repository
+
+DOCS_PYTHON selects the setup interpreter (default: python3.12, then python3).
+DOCS_VENV selects the environment (default: .venv beside this script).
+HELP
+        exit 0
+        ;;
+    setup)
+        python=${DOCS_PYTHON:-}
+        if [ -z "$python" ]; then
+            if command -v python3.12 >/dev/null 2>&1; then
+                python=python3.12
+            else
+                python=python3
+            fi
+        fi
+        "$python" -c 'import sys; sys.exit("Python 3.10+ is required") if sys.version_info < (3, 10) else None'
+        if [ ! -x "$venv/bin/python" ]; then
+            "$python" -m venv "$venv"
+        fi
+        exec "$venv/bin/python" -m pip install -e "$tooling_root" "$@"
+        ;;
+    serve|build|test) ;;
+    *)
+        printf 'Unknown command: %s\nRun %s help for usage.\n' "$command" "$0" >&2
+        exit 2
+        ;;
+esac
+
+if [ ! -x "$venv/bin/3neti-docs" ]; then
+    printf 'Documentation tooling is not installed. Run: %s setup\n' "$0" >&2
+    exit 1
+fi
+case "$command" in
+    serve) exec "$venv/bin/3neti-docs" serve "$@" ;;
+    build) exec "$venv/bin/3neti-docs" build --strict "$@" ;;
+    test) exec "$venv/bin/python" -m unittest discover -s "$tooling_root/tests" -v "$@" ;;
+esac
